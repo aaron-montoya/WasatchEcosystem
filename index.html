@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wasatch Ecosystem Game</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect x=%222%22 y=%226%22 width=%2212%22 height=%228%22 fill=%22%236B7A2E%22/%3E%3Crect x=%225%22 y=%222%22 width=%226%22 height=%224%22 fill=%22%23C62828%22/%3E%3C/svg%3E">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.min.js",
+        "three/addons/OrbitControls.js": "./vendor/OrbitControls.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <header id="topbar">
+      <div class="brand">Wasatch Ecosystem</div>
+      <div id="status" class="status"></div>
+      <div id="goalbar" class="goalbar"></div>
+      <div class="topbtns">
+        <button id="btnOverview" class="ghostbtn" type="button">All boards</button>
+        <button id="btnRules" class="ghostbtn" type="button">Rules</button>
+        <button id="btnNew" class="ghostbtn" type="button">New game</button>
+      </div>
+    </header>
+    <main id="stage">
+      <div id="canvaswrap"><canvas id="scene" aria-label="3D view of every player's ecosystem"></canvas>
+        <div id="hint" class="hint"></div>
+      </div>
+      <aside id="panel"></aside>
+    </main>
+  </div>
+
+  <div id="overlay" class="overlay hidden" role="dialog" aria-modal="true"></div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
