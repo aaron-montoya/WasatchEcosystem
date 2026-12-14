@@ -5,7 +5,7 @@
 export const GRID = 4;
 export const ROUNDS = 4;
 export const HAND_SIZE = 5;
-export const PICKS_PER_ROUND = 4;
+export const PICKS_PER_ROUND = 5;
 export const FORAGE_SAGEBRUSH = 12;
 export const GOALS_REVEALED = 2;
 

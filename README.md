@@ -6,7 +6,7 @@ A browser playtest version of the Wasatch Ecosystem stacking board game. 2–4 p
 
 ## How it works
 
-- Each round everyone gets 5 cards, secretly picks 1 and passes the rest (left in rounds 1 and 3, right in rounds 2 and 4). After 4 picks the last card is discarded. 4 rounds.
+- Each round everyone gets 5 cards, secretly picks 1 and passes the rest (left in rounds 1 and 3, right in rounds 2 and 4). Keep going until every card is picked, so each player plays all 5 cards. 4 rounds, 20 picks each.
 - When more than one human is playing, a "Pass to …" screen hides each hand until that player is ready.
 - After everyone picks, picks are revealed and each player places on their own 4×4 board in 3D.
 - Hover (or tap) a cell to preview, **R** rotates, **F** switches to Forage, click (or tap again) to place. Drag to orbit the camera.

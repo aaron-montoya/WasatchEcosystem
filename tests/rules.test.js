@@ -99,7 +99,10 @@ t('full CPU games run to completion for 2-4 players', () => {
       assert.equal(st.deck.length, 88 - np * 20);
       const total = st.players.reduce((s, p) => s + p.board.pieces.length, 0) + st.discard.length;
       assert.ok(total >= np * 20, 'cards accounted');
-      for (const p of st.players) assert.ok(p.board.pieces.length <= 16);
+      for (const p of st.players) assert.ok(p.board.pieces.length <= 20);
+      const cardsUsed = st.players.reduce((s, p) => s + p.board.pieces.filter((pc) => !pc.forage).length, 0) + st.discard.length;
+      assert.equal(cardsUsed, np * 20, "every dealt card is picked: placed, foraged, or discarded by choice");
+      assert.ok(st.players.every((p) => p.hand.length === 0));
       const r = ranking(st);
       assert.equal(r.length, np);
     }

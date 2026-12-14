@@ -482,7 +482,7 @@ function scoreboardHTML() {
     return `<div class="prow${i === ui.active ? ' active' : ''}">
       <span class="dot" style="background:${PLAYER_COLORS[i % PLAYER_COLORS.length]}"></span>
       <div><div>${esc(p.name)}${p.type === 'cpu' ? ' (CPU)' : ''}</div>
-      <div class="sub">Food ${s.food} · Variety ${s.variety} · Goals ${s.goals}${st ? ' · ' + st : ''}</div></div>
+      <div class="sub">Tier ${s.food} · Variety ${s.variety} · Goals ${s.goals}${st ? ' · ' + st : ''}</div></div>
       <div class="tot">${s.total}</div></div>`;
   }).join('')}</div></div>`;
 }
@@ -603,7 +603,7 @@ function showGameOver() {
   const best = rank[0];
   const rows = rank.map((r, k) => `<tr class="${k === 0 ? 'win' : ''}"><td>${k + 1}. ${esc(r.name)}</td><td>${r.food}</td><td>${r.variety}</td><td>${r.goals}</td><td>${r.empty}</td><td>${r.total}</td></tr>`).join('');
   openOverlay(`<h2>${esc(best.name)} wins!</h2>
-    <table class="scores"><thead><tr><th>Player</th><th>Food</th><th>Variety</th><th>Goals</th><th>Empty</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table>
+    <table class="scores"><thead><tr><th>Player</th><th>Tier</th><th>Variety</th><th>Goals</th><th>Empty</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table>
     <p class="muted">Ties go to the player with fewer empty cells. Close this to look around the final boards.</p>
     <div class="btnrow">
       <button class="btn" id="ovAgain" type="button">Play again</button>
@@ -658,14 +658,14 @@ function showRules() {
     <h3>Each round (4 rounds)</h3>
     <ul><li>Everyone gets 5 cards. Pick 1 in secret, then pass the rest (left in rounds 1 and 3, right in rounds 2 and 4).</li>
     <li>After everyone picks, picks are revealed and each player places their piece.</li>
-    <li>After 4 picks, the last card in each hand is discarded.</li></ul>
+    <li>Keep picking and passing until every card is played: 5 picks per round, 20 in total.</li></ul>
     <h3>Placing</h3>
     <ul><li>Plants go on bare ground. Porcini can also go on top of any plant, including another Porcini.</li>
     <li>Herbivores go on plants. Predators go on herbivores. Omnivores go on any mix of plants and animals. The Golden Eagle goes on any animal, and nothing goes on top of it.</li>
     <li>Every cell under a piece must be valid food and the same height. Pieces can turn 90°.</li>
     <li><b>Forage:</b> instead of placing your pick, discard it and put a Sagebrush from the supply (12 total) on bare ground.</li></ul>
     <h3>Scoring</h3>
-    <ul><li>Food chain: plants 1, herbivores 2, omnivores 2, predators 3, Golden Eagle 5 per piece (Forage Sagebrush count too).</li>
+    <ul><li>Tier points: plants 1, herbivores 2, omnivores 2, predators 3, Golden Eagle 5 per piece (Forage Sagebrush count too).</li>
     <li>Variety: +1 per different species.</li>
     <li>Trail goals: 2 are revealed each game. The first to meet one claims its points; ties on the same placement both score.</li>
     <li>Tiebreaker: fewer empty cells.</li></ul>
