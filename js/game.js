@@ -429,7 +429,7 @@ export function resolvePlacement(state, pi, action) {
         p.pending = null;
       }
       p.noDam = state.damsLeft > 0
-        ? 'There was no room for a Dam: it needs 2 bare ground cells side by side, touching the Beaver.'
+        ? 'There was no room for a Dam: it needs a bare ground cell next to the Beaver.'
         : 'There are no Dams left in the supply.';
       p.lastAction += ` (no Dam: ${state.damsLeft > 0 ? 'no room' : 'none left'})`;
     }

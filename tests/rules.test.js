@@ -146,7 +146,7 @@ t('wetlands: beaver builds a dam, then water next to it', () => {
   assert.equal(a.pending.stage, 'water');
   assert.equal(checkAction(st, 0, { kind: 'water', x: 3, z: 3 }).ok, false, 'water must touch dam');
   resolvePlacement(st, 0, { kind: 'water', x: 0, z: 2 });
-  resolvePlacement(st, 0, { kind: 'water', x: 2, z: 1 });
+  resolvePlacement(st, 0, { kind: 'water', x: 1, z: 1 });
   assert.equal(a.pending, null);
   assert.equal(a.placed, true);
   assert.ok(GOAL_CHECKS.beaver_pond(a.board));

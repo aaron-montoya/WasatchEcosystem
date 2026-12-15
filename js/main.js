@@ -327,7 +327,7 @@ function showGhost(anchor) {
   if (ok && ui.mode === 'card' && spId === 'beaver' && state.options.wetlands) {
     damNote = state.damsLeft <= 0 ? ' No Dams left, so no Dam this time.'
       : damRoomAfter(state, ui.active, anchor.x, anchor.z, anchor.rot) ? ' There\'s room for a Dam next to it.'
-        : ' No room for a Dam here: it needs 2 bare cells side by side next to the Beaver.';
+        : ' No room for a Dam here: it needs a bare cell next to the Beaver.';
   }
   if (ok) setHint(`${label} fits here (sits at height ${res.base}). Click or tap again to place.${damNote}`, damNote.includes('No ') ? 'bad' : 'good');
   else setHint(reason, 'bad');
@@ -611,7 +611,7 @@ function renderPlacePanel(i) {
   else if (ui.mode === 'flood') note = 'Flood: place a Water block on bare ground (next to your other Water, if you have any). Your card is discarded.';
   else if (legal) note = `${legal} legal spot${legal === 1 ? '' : 's'} on your board.`;
   else note = `There's nowhere ${esc(sp.name)} can go. ${wet ? 'Forage, Flood' : 'Forage'} or discard it.`;
-  if (ui.mode === 'card' && spId === 'beaver' && wet && state.damsLeft > 0) note += ' After the Beaver, you build a Dam next to it (it needs 2 bare cells side by side) and add up to 2 Water.';
+  if (ui.mode === 'card' && spId === 'beaver' && wet && state.damsLeft > 0) note += ' After the Beaver, you build a Dam on a bare cell next to it and add up to 2 Water.';
   const modeBtn = (mode, label, key, can) => (ui.mode === mode
     ? `<button class="btn secondary" data-mode="${mode}" type="button">Back to my card</button>`
     : `<button class="btn secondary" data-mode="${mode}" type="button" ${can ? '' : 'disabled'}>${label} (${key})</button>`);
@@ -650,7 +650,6 @@ function renderPendingPanel(i) {
     <div style="margin:8px 0">${cardHTML(dam ? 'dam' : 'water', { isStatic: true })}</div>
     <p class="muted" style="margin:0 0 10px">${note} ${spots} legal spot${spots === 1 ? '' : 's'}.</p>
     <div class="btnrow">
-      ${dam ? '<button class="btn secondary" id="btnRotate" type="button">Rotate (R)</button>' : ''}
       <button class="btn secondary" id="btnSkip" type="button">${dam ? 'Skip the Dam' : 'Done'}</button>
     </div>
   </div>`);

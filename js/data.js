@@ -44,7 +44,7 @@ export const SPECIES = [
   { id: 'pelican', name: 'Pelican', tier: 'Predator', w: 1, l: 2, h: 1, count: 4, color: '#5C6BC0', eats: '2 herbivores, any mix', expansion: 'wetlands' },
   // Terrain blocks: no cards, taken from a supply like Forage Sagebrush.
   { id: 'water', name: 'Water', tier: 'Terrain', w: 1, l: 1, h: 1, count: 0, color: '#2E86C1', eats: 'Bare ground', expansion: 'wetlands', terrain: true },
-  { id: 'dam', name: 'Dam', tier: 'Terrain', w: 1, l: 2, h: 1, count: 0, color: '#3B2414', eats: 'Bare ground next to your Beaver', expansion: 'wetlands', terrain: true },
+  { id: 'dam', name: 'Dam', tier: 'Terrain', w: 1, l: 1, h: 1, count: 0, color: '#3B2414', eats: 'Bare ground next to your Beaver', expansion: 'wetlands', terrain: true },
 ];
 
 export const SPECIES_BY_ID = Object.fromEntries(SPECIES.map((s) => [s.id, s]));
