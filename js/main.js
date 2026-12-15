@@ -5,7 +5,7 @@ import {
   footprint, scoreBoard, ranking, passDirection,
 } from './game.js';
 import { cpuChoosePick, cpuChoosePlacement } from './ai.js';
-import { blockMaterials } from './blockArt.js';
+import { blockMaterials, ghostMaterials } from './blockArt.js';
 import {
   GRID, ROUNDS, PICKS_PER_ROUND, TIERS, SPECIES, SPECIES_BY_ID, GOALS_BY_ID, FORAGE_SAGEBRUSH,
 } from './data.js';
@@ -80,12 +80,29 @@ const world = new THREE.Group();
 scene.add(world);
 let boards = []; // { origin, group, slab, tiles, pieces, label }
 
-const ghostMat = new THREE.MeshStandardMaterial({ color: '#2e7d32', transparent: true, opacity: 0.5, depthWrite: false });
-const ghost = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), ghostMat);
-const ghostEdges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: '#1f2620' }));
-ghost.add(ghostEdges);
+// Placement preview: a see-through copy of the real block, green edges when it
+// fits, red edges and a red X when it doesn't.
+const ghost = new THREE.Group();
+const ghostBlock = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1));
+const ghostEdges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: '#43a047', transparent: true, opacity: 0.95, depthTest: false }));
+ghostEdges.renderOrder = 10;
+ghostBlock.add(ghostEdges);
+const ghostX = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.lineCap = 'round';
+  for (const [w, col] of [[44, 'rgba(255,255,255,0.9)'], [28, '#d32f2f']]) {
+    g.strokeStyle = col; g.lineWidth = w;
+    g.beginPath(); g.moveTo(60, 60); g.lineTo(196, 196); g.moveTo(196, 60); g.lineTo(60, 196); g.stroke();
+  }
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true }));
+  sprite.renderOrder = 11;
+  return sprite;
+})();
+ghost.add(ghostBlock, ghostX);
 ghost.visible = false;
 scene.add(ghost);
+let ghostSpecies = null;
 
 function boardOrigin(i, n) {
   return new THREE.Vector3((i - (n - 1) / 2) * (GRID + BOARD_GAP) - GRID / 2, 0, -GRID / 2);
@@ -285,9 +302,20 @@ function showGhost(anchor) {
   let reason = res.reason;
   if (ui.forage && ok && res.base !== 0) { ok = false; reason = 'Forage Sagebrush goes on bare ground.'; }
   const { lx, lz } = footprint(sp, anchor.x, anchor.z, anchor.rot);
-  ghost.scale.set(lx - 0.04, sp.h, lz - 0.04);
-  ghost.position.copy(boards[ui.active].origin).add(new THREE.Vector3(anchor.x + lx / 2, res.base + sp.h / 2 + 0.02, anchor.z + lz / 2));
-  ghostMat.color.set(ok ? '#43a047' : '#e53935');
+  if (ghostSpecies !== spId) {
+    ghostSpecies = spId;
+    const { geo, edges } = pieceGeometry(sp);
+    ghostBlock.geometry = geo;
+    ghostBlock.material = ghostMaterials(sp);
+    ghostEdges.geometry = edges;
+  }
+  ghostBlock.rotation.y = anchor.rot ? -Math.PI / 2 : 0;
+  ghost.position.copy(boards[ui.active].origin).add(new THREE.Vector3(anchor.x + lx / 2, (res.base || 0) + sp.h / 2 + 0.02, anchor.z + lz / 2));
+  ghostEdges.material.color.set(ok ? '#43a047' : '#e53935');
+  ghostBlock.material.forEach((m) => { m.opacity = ok ? 0.6 : 0.35; });
+  ghostX.visible = !ok;
+  const xs = Math.min(1.1, Math.max(0.8, Math.min(lx, lz, sp.h) * 0.9));
+  ghostX.scale.set(xs, xs, 1);
   ghost.visible = true;
   if (ok) setHint(`${ui.forage ? 'Forage Sagebrush' : sp.name} fits here (sits at height ${res.base}). Click or tap again to place.`, 'good');
   else setHint(reason, 'bad');

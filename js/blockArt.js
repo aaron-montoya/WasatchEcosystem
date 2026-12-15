@@ -661,3 +661,16 @@ export function blockMaterials(sp) {
   matCache.set(sp.id, mats);
   return mats;
 }
+
+const ghostCache = new Map();
+/** See-through copies of a species' materials, for the placement preview. */
+export function ghostMaterials(sp) {
+  if (!ghostCache.has(sp.id)) {
+    ghostCache.set(sp.id, blockMaterials(sp).map((m) => {
+      const g = m.clone();
+      g.transparent = true; g.opacity = 0.6; g.depthWrite = false;
+      return g;
+    }));
+  }
+  return ghostCache.get(sp.id);
+}
