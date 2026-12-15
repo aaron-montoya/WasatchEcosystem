@@ -235,6 +235,16 @@ export function legalActions(state, pi, kind) {
   return out;
 }
 
+/** How many Dam spots a Beaver placed here would have (for the preview hint). */
+export function damRoomAfter(state, pi, x, z, rot) {
+  if (state.damsLeft <= 0) return 0;
+  const p = state.players[pi];
+  const board = cloneBoard(p.board);
+  placePiece(board, 'beaver', x, z, rot);
+  const players = state.players.map((q, k) => (k === pi ? { ...q, board, pending: { stage: 'dam', beaver: board.pieces.length - 1 } } : q));
+  return legalActions({ ...state, players }, pi, 'dam').length;
+}
+
 // ---------- Goals ----------
 function lineOfThree(flag) {
   for (let z = 0; z < GRID; z++) {
@@ -412,10 +422,16 @@ export function resolvePlacement(state, pi, action) {
   if (action.kind === 'place') {
     placePiece(p.board, card, action.x, action.z, action.rot || 0);
     p.lastAction = `placed ${sp.name}`;
-    if (card === 'beaver' && state.options.wetlands && state.damsLeft > 0) {
-      p.pending = { stage: 'dam', beaver: p.board.pieces.length - 1 };
-      if (legalActions(state, pi, 'dam').length) { state.log.push(`${p.name} ${p.lastAction}.`); return; }
-      p.pending = null;
+    if (card === 'beaver' && state.options.wetlands) {
+      if (state.damsLeft > 0) {
+        p.pending = { stage: 'dam', beaver: p.board.pieces.length - 1 };
+        if (legalActions(state, pi, 'dam').length) { state.log.push(`${p.name} ${p.lastAction}.`); return; }
+        p.pending = null;
+      }
+      p.noDam = state.damsLeft > 0
+        ? 'There was no room for a Dam: it needs 2 bare ground cells side by side, touching the Beaver.'
+        : 'There are no Dams left in the supply.';
+      p.lastAction += ` (no Dam: ${state.damsLeft > 0 ? 'no room' : 'none left'})`;
     }
   } else if (action.kind === 'forage') {
     placePiece(p.board, 'sagebrush', action.x, action.z, 0, true);

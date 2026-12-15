@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import {
-  newGame, choosePick, resolvePlacement, checkAction, legalActions, emptyGroundCells,
+  newGame, choosePick, resolvePlacement, checkAction, legalActions, damRoomAfter, emptyGroundCells,
   footprint, scoreBoard, ranking, passDirection,
 } from './game.js';
 import { cpuChoosePick, cpuChoosePlacement } from './ai.js';
@@ -323,7 +323,13 @@ function showGhost(anchor) {
   ghostX.scale.set(xs, xs, 1);
   ghost.visible = true;
   const label = { forage: 'Forage Sagebrush', flood: 'Water', water: 'Water', dam: 'The Dam' }[ui.mode] || sp.name;
-  if (ok) setHint(`${label} fits here (sits at height ${res.base}). Click or tap again to place.`, 'good');
+  let damNote = '';
+  if (ok && ui.mode === 'card' && spId === 'beaver' && state.options.wetlands) {
+    damNote = state.damsLeft <= 0 ? ' No Dams left, so no Dam this time.'
+      : damRoomAfter(state, ui.active, anchor.x, anchor.z, anchor.rot) ? ' There\'s room for a Dam next to it.'
+        : ' No room for a Dam here: it needs 2 bare cells side by side next to the Beaver.';
+  }
+  if (ok) setHint(`${label} fits here (sits at height ${res.base}). Click or tap again to place.${damNote}`, damNote.includes('No ') ? 'bad' : 'good');
   else setHint(reason, 'bad');
   return ok;
 }
@@ -393,6 +399,21 @@ function commitPlacement(anchor) {
 function doResolve(i, action) {
   const before = `${state.round}-${state.pickNum}`;
   resolvePlacement(state, i, action);
+  const pl = state.players[i];
+  if (pl.noDam) {
+    const note = pl.noDam;
+    pl.noDam = null;
+    if (pl.type === 'human') {
+      // Say why the Dam step didn't happen, then carry on.
+      showMessage('No Dam this time', `<p>Your Beaver is placed. ${note}</p>`, 'Continue', () => doResolveAfter(i, before));
+      ghost.visible = false;
+      return;
+    }
+  }
+  doResolveAfter(i, before);
+}
+
+function doResolveAfter(i, before) {
   ghost.visible = false;
   ui.anchor = null;
   ui.tapAnchor = null;
@@ -590,7 +611,7 @@ function renderPlacePanel(i) {
   else if (ui.mode === 'flood') note = 'Flood: place a Water block on bare ground (next to your other Water, if you have any). Your card is discarded.';
   else if (legal) note = `${legal} legal spot${legal === 1 ? '' : 's'} on your board.`;
   else note = `There's nowhere ${esc(sp.name)} can go. ${wet ? 'Forage, Flood' : 'Forage'} or discard it.`;
-  if (ui.mode === 'card' && spId === 'beaver' && wet && state.damsLeft > 0) note += ' After the Beaver, you build a Dam next to it and add up to 2 Water.';
+  if (ui.mode === 'card' && spId === 'beaver' && wet && state.damsLeft > 0) note += ' After the Beaver, you build a Dam next to it (it needs 2 bare cells side by side) and add up to 2 Water.';
   const modeBtn = (mode, label, key, can) => (ui.mode === mode
     ? `<button class="btn secondary" data-mode="${mode}" type="button">Back to my card</button>`
     : `<button class="btn secondary" data-mode="${mode}" type="button" ${can ? '' : 'disabled'}>${label} (${key})</button>`);

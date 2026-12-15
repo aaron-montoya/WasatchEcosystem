@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { newBoard, canPlace, placePiece, heightAt, GOAL_CHECKS, scoreBoard, newGame, choosePick, resolvePlacement, ranking, legalPlacements } from '../js/game.js';
 import { cpuChoosePick, cpuChoosePlacement } from '../js/ai.js';
 import { SPECIES, SPECIES_BY_ID } from '../js/data.js';
-import { checkAction, legalActions } from '../js/game.js';
+import { checkAction, legalActions, damRoomAfter } from '../js/game.js';
 
 let n = 0; const t = (name, fn) => { fn(); n++; };
 
@@ -153,6 +153,20 @@ t('wetlands: beaver builds a dam, then water next to it', () => {
   // Flood must grow an existing pond.
   assert.equal(checkAction(st, 0, { kind: 'flood', x: 3, z: 3 }).ok, false, 'flood far from the pond');
   assert.ok(legalActions(st, 0, 'flood').length > 0);
+});
+
+t('wetlands: a Beaver with no room for a Dam says so', () => {
+  const st = newGame([{ name: 'A', type: 'human' }, { name: 'B', type: 'human' }], 4, { wetlands: true });
+  const a = st.players[0];
+  // Fill everything except the two cells the Beaver will use.
+  for (let z = 0; z < 4; z++) for (let x = 0; x < 4; x++) placePiece(a.board, 'sagebrush', x, z);
+  a.hand = ['beaver']; st.players[1].hand = ['sagebrush'];
+  choosePick(st, 0, 0); choosePick(st, 1, 0);
+  assert.equal(damRoomAfter(st, 0, 0, 0, 0), 0);
+  resolvePlacement(st, 0, { kind: 'place', x: 0, z: 0, rot: 0 });
+  assert.equal(a.pending, null);
+  assert.equal(a.placed, true);
+  assert.ok(/no room/i.test(a.noDam));
 });
 
 t('wetlands: full CPU games run to completion', () => {
