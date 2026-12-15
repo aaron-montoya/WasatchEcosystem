@@ -128,7 +128,10 @@ const ANIMALS = {
   black_bear: { ears: 'round', muzzle: true, tail: 'stub', paws: 'claws', small: true },
   mule_deer: { ears: 'big', antlers: 'deer', longFace: true, tail: 'deer', paws: 'hooves' },
   moose: { ears: 'small', antlers: 'moose', longFace: true, tail: 'stub', paws: 'hooves', hump: true },
-  golden_eagle: { bird: true, tail: 'feathers', paws: 'talons' },
+  golden_eagle: { bird: true, beak: 'hook', tail: 'feathers', paws: 'talons' },
+  beaver: { ears: 'round', small: true, muzzle: true, teeth: true, tail: 'paddle', paws: 'claws' },
+  avocet: { bird: true, beak: 'avocet', tail: 'feathers', paws: 'feet' },
+  pelican: { bird: true, beak: 'pelican', tail: 'feathers', paws: 'feet' },
 };
 
 function drawFront(pen, cfg) {
@@ -198,7 +201,7 @@ function drawFront(pen, cfg) {
     }
   }
 
-  if (cfg.bird) return drawEagleFront(pen, cx, cy, r);
+  if (cfg.bird) return drawBirdFront(pen, cx, cy, r, cfg);
 
   // Head.
   const head = cfg.longFace
@@ -266,6 +269,13 @@ function drawFront(pen, cfg) {
     }
   }
 
+  if (cfg.teeth) {
+    const ty = cy + ry * 0.62; const tw = rx * 0.13;
+    for (const s of [-1, 1]) {
+      const t = M(cx + s * 0.004, ty) + L(cx + s * tw, ty) + L(cx + s * tw, ty + ry * 0.3) + L(cx + s * 0.004, ty + ry * 0.3) + 'Z';
+      pen.fill(t, '#f4ecd8'); pen.line(t, 0.012);
+    }
+  }
   // Chest and legs below the head on tall faces.
   if (tall) {
     for (const s of [-1, 1]) {
@@ -301,33 +311,48 @@ function drawFrontPaws(pen, cfg, cx, rx) {
   }
 }
 
-function drawEagleFront(pen, cx, cy, r) {
+function drawBirdFront(pen, cx, cy, r, cfg) {
   const { H } = pen;
   const rx = r * 1.1; const ry = r * 1.05;
   const head = M(cx - rx, cy + ry * 0.2) + Q(cx - rx * 1.05, cy - ry, cx, cy - ry) + Q(cx + rx * 1.05, cy - ry, cx + rx, cy + ry * 0.2)
     + Q(cx + rx * 0.6, cy + ry * 0.95, cx, cy + ry) + Q(cx - rx * 0.6, cy + ry * 0.95, cx - rx, cy + ry * 0.2) + 'Z';
   pen.line(head, 0.032);
-  // Feather flicks around the head.
   for (let k = 0; k < 7; k++) {
     const a = Math.PI * (0.15 + k * 0.12);
     fur(pen, cx + Math.cos(a) * rx * 0.85, cy + Math.sin(a) * ry * 0.75, 2, 0.06, a, 0.3);
   }
+  const hook = cfg.beak === 'hook';
   for (const s of [-1, 1]) {
     const ex = cx + s * rx * 0.42; const ey = cy - ry * 0.25;
-    pen.fill(circle(ex, ey, r * 0.17), '#e9d27a');
-    pen.line(circle(ex, ey, r * 0.17), 0.016);
-    pen.eye(ex, ey, r * 0.09);
-    pen.line(M(cx + s * rx * 0.75, ey - r * 0.25) + Q(cx + s * rx * 0.4, ey - r * 0.32, cx + s * rx * 0.08, ey - r * 0.12), 0.03);
+    if (hook) { pen.fill(circle(ex, ey, r * 0.17), '#e9d27a'); pen.line(circle(ex, ey, r * 0.17), 0.016); }
+    pen.eye(ex, ey, r * (hook ? 0.09 : 0.11));
+    if (hook) pen.line(M(cx + s * rx * 0.75, ey - r * 0.25) + Q(cx + s * rx * 0.4, ey - r * 0.32, cx + s * rx * 0.08, ey - r * 0.12), 0.03);
   }
-  const beak = M(cx - r * 0.2, cy - ry * 0.05) + Q(cx, cy - ry * 0.2, cx + r * 0.2, cy - ry * 0.05)
-    + Q(cx + r * 0.24, cy + ry * 0.35, cx + r * 0.02, cy + ry * 0.55) + Q(cx - r * 0.1, cy + ry * 0.35, cx - r * 0.2, cy - ry * 0.05) + 'Z';
-  pen.fill(beak);
-  // Talons.
+  if (cfg.beak === 'avocet') {
+    // Long, thin bill that curves up at the tip.
+    pen.fill(M(cx - r * 0.07, cy - ry * 0.05) + L(cx + r * 0.07, cy - ry * 0.05) + Q(cx + r * 0.05, cy + ry * 0.9, cx + r * 0.35, cy + ry * 1.25)
+      + Q(cx - r * 0.02, cy + ry * 1.0, cx - r * 0.07, cy - ry * 0.05) + 'Z');
+  } else if (cfg.beak === 'pelican') {
+    // Long bill with the throat pouch hanging under it.
+    const bill = M(cx - r * 0.16, cy - ry * 0.08) + Q(cx, cy - ry * 0.18, cx + r * 0.16, cy - ry * 0.08) + L(cx + r * 0.1, cy + ry * 1.3)
+      + Q(cx, cy + ry * 1.42, cx - r * 0.1, cy + ry * 1.3) + 'Z';
+    const pouch = M(cx - r * 0.12, cy + ry * 0.2) + Q(cx - r * 0.42, cy + ry * 1.1, cx, cy + ry * 1.32) + Q(cx + r * 0.42, cy + ry * 1.1, cx + r * 0.12, cy + ry * 0.2);
+    pen.clear(pouch + 'Z'); pen.line(pouch, 0.022);
+    pen.fill(bill, '#e7b85a'); pen.line(bill, 0.016);
+  } else {
+    pen.fill(M(cx - r * 0.2, cy - ry * 0.05) + Q(cx, cy - ry * 0.2, cx + r * 0.2, cy - ry * 0.05)
+      + Q(cx + r * 0.24, cy + ry * 0.35, cx + r * 0.02, cy + ry * 0.55) + Q(cx - r * 0.1, cy + ry * 0.35, cx - r * 0.2, cy - ry * 0.05) + 'Z');
+  }
+  // Feet.
   for (const s of [-1, 1]) {
     const px = cx + s * 0.28; const py = H - 0.07;
     for (let k = -1; k <= 1; k++) {
-      pen.line(earc(px + k * 0.055, py, 0.03, 0.045, Math.PI, TAU), 0.018);
-      pen.fill(M(px + k * 0.055 - 0.014, py + 0.02) + L(px + k * 0.055 + 0.014, py + 0.02) + L(px + k * 0.055, py + 0.065) + 'Z');
+      if (cfg.paws === 'talons') {
+        pen.line(earc(px + k * 0.055, py, 0.03, 0.045, Math.PI, TAU), 0.018);
+        pen.fill(M(px + k * 0.055 - 0.014, py + 0.02) + L(px + k * 0.055 + 0.014, py + 0.02) + L(px + k * 0.055, py + 0.065) + 'Z');
+      } else {
+        pen.line(M(px, py - 0.03) + L(px + k * 0.06, py + 0.05), 0.016);
+      }
     }
   }
 }
@@ -397,6 +422,15 @@ function drawTailSide(pen, cfg, hx, hr) {
     pen.line(t, 0.026);
     pen.line(M(0.13, H * 0.6) + Q(0.12, H - 0.13, hx, H - 0.15) + L(hx + hr * 0.7, H - 0.15), 0.022);
     pen.fill(ellipse(hx + hr * 0.82, H - 0.11, 0.08, 0.05));
+  } else if (cfg.tail === 'paddle') {
+    const t = ellipse(hx * 0.75, H - 0.12, Math.max(0.2, hx * 0.7), 0.075, -0.08);
+    pen.clear(t); pen.line(t, 0.026);
+    pen.clip(t, () => {
+      for (let k = -8; k <= 8; k++) {
+        pen.line(M(hx * 0.75 + k * 0.05, H - 0.25) + L(hx * 0.75 + k * 0.05 + 0.15, H), 0.01);
+        pen.line(M(hx * 0.75 + k * 0.05, H - 0.25) + L(hx * 0.75 + k * 0.05 - 0.15, H), 0.01);
+      }
+    });
   } else if (cfg.tail === 'deer') {
     pen.line(M(0.04, H * 0.3) + Q(-0.02, H * 0.4, 0.06, H * 0.45), 0.024);
     pen.fill(ellipse(0.05, H * 0.43, 0.035, 0.05));
@@ -460,6 +494,15 @@ function drawBack(pen, cfg) {
   } else if (cfg.tail === 'deer') {
     pen.line(ellipse(cx, H * 0.35, 0.16, 0.2), 0.02);
     pen.fill(ellipse(cx, H * 0.34, 0.035, 0.09));
+  } else if (cfg.tail === 'paddle') {
+    const t = ellipse(cx, H * 0.68, Math.min(0.2, W * 0.2), H * 0.27);
+    pen.clear(t); pen.line(t, 0.026);
+    pen.clip(t, () => {
+      for (let k = -6; k <= 6; k++) {
+        pen.line(M(cx + k * 0.06 - 0.3, H * 0.4) + L(cx + k * 0.06 + 0.3, H), 0.01);
+        pen.line(M(cx + k * 0.06 + 0.3, H * 0.4) + L(cx + k * 0.06 - 0.3, H), 0.01);
+      }
+    });
   } else if (cfg.tail === 'stub') {
     pen.line(ellipse(cx, H * 0.3, 0.06, 0.05), 0.022);
   } else {
@@ -598,7 +641,91 @@ function drawPorcini(pen) {
   pen.line(M(cx - 0.25, H * 0.2) + Q(cx - 0.15, H * 0.14, cx - 0.04, H * 0.14), 0.016);
 }
 
-const PLANTS = { sagebrush: drawSagebrush, scrub_oak: drawScrubOak, aspen: drawAspen, porcini: drawPorcini };
+function drawCattail(pen) {
+  const { W, H } = pen;
+  const cx = W / 2;
+  // Blades.
+  for (const [dx, top, bend] of [[-0.3, 0.5, -0.12], [0.32, 0.4, 0.14], [-0.08, 0.25, 0.1], [0.18, 0.75, -0.08]]) {
+    const bx = cx + dx * 0.4; const tx = cx + dx + bend; const ty = top;
+    const blade = M(bx - 0.03, H - 0.02) + Q(bx + (tx - bx) * 0.3, H * 0.55, tx, ty) + Q(bx + (tx - bx) * 0.35 + 0.05, H * 0.55, bx + 0.04, H - 0.02);
+    pen.line(blade, 0.02);
+  }
+  // Stems with the brown heads.
+  for (const [dx, hy] of [[-0.14, 0.28], [0.12, 0.42]]) {
+    const x = cx + dx;
+    pen.line(M(x, H - 0.02) + Q(x + 0.02, H * 0.6, x, hy + 0.32), 0.022);
+    const head = M(x - 0.07, hy + 0.06) + Q(x - 0.08, hy - 0.02, x, hy - 0.03) + Q(x + 0.08, hy - 0.02, x + 0.07, hy + 0.06)
+      + L(x + 0.07, hy + 0.27) + Q(x, hy + 0.34, x - 0.07, hy + 0.27) + 'Z';
+    pen.fill(head);
+    pen.line(M(x, hy - 0.03) + L(x, hy - 0.14), 0.016);
+  }
+  pen.line(M(0.06, H - 0.05) + Q(cx, H - 0.1, W - 0.06, H - 0.05), 0.016);
+}
+
+function drawBrineShrimp(pen) {
+  const { W, H } = pen;
+  const cx = W / 2; const cy = H / 2;
+  // A curved, segmented body.
+  const R = 0.3;
+  const body = new Path2D();
+  body.arc(cx + 0.02, cy + 0.02, R, Math.PI * 0.85, Math.PI * 2.15);
+  body.arc(cx + 0.02, cy + 0.02, R - 0.12, Math.PI * 2.15, Math.PI * 0.85, true);
+  body.closePath();
+  pen.clear(body); pen.line(body, 0.026);
+  for (let k = 1; k < 9; k++) {
+    const a = Math.PI * (0.85 + k * 0.145);
+    const c = Math.cos(a); const sn = Math.sin(a);
+    pen.line(M(cx + 0.02 + c * (R - 0.12), cy + 0.02 + sn * (R - 0.12)) + L(cx + 0.02 + c * R, cy + 0.02 + sn * R), 0.012);
+    // Feathery legs on the inside of the curve.
+    pen.line(M(cx + 0.02 + c * (R - 0.12), cy + 0.02 + sn * (R - 0.12)) + L(cx + 0.02 + c * (R - 0.22) + 0.02, cy + 0.02 + sn * (R - 0.22) + 0.02), 0.011);
+  }
+  // Head with stalked eyes at one end, forked tail at the other.
+  const hx = cx + 0.02 + Math.cos(Math.PI * 0.85) * (R - 0.06); const hy = cy + 0.02 + Math.sin(Math.PI * 0.85) * (R - 0.06);
+  for (const s of [-1, 1]) {
+    pen.line(M(hx, hy) + L(hx - 0.08, hy + s * 0.06), 0.014);
+    pen.fill(circle(hx - 0.09, hy + s * 0.065, 0.025));
+  }
+  const tx = cx + 0.02 + Math.cos(Math.PI * 2.15) * (R - 0.06); const ty = cy + 0.02 + Math.sin(Math.PI * 2.15) * (R - 0.06);
+  pen.line(M(tx, ty) + L(tx + 0.1, ty + 0.04) + M(tx, ty) + L(tx + 0.06, ty + 0.1), 0.016);
+  // A few bubbles.
+  for (const [bx, by, br] of [[0.2, 0.2, 0.03], [0.82, 0.22, 0.022], [0.78, 0.82, 0.026]]) pen.line(circle(bx * W, by * H, br), 0.012);
+}
+
+function drawWater(pen) {
+  const { W, H } = pen;
+  for (let row = 0; row < 4; row++) {
+    const y = H * (0.18 + row * 0.22);
+    const off = (row % 2) * 0.12;
+    let d = M(0.04, y);
+    for (let x = 0.04; x < W - 0.05; x += 0.24) d += Q(x + 0.06 + off * 0, y - 0.06, x + 0.12, y) + Q(x + 0.18, y + 0.06, x + 0.24, y);
+    pen.line(d, 0.02);
+  }
+}
+
+function drawDam(pen) {
+  const { W, H } = pen;
+  const rows = 3; const rh = (H - 0.08) / rows;
+  for (let r = 0; r < rows; r++) {
+    const y = 0.04 + r * rh;
+    const shift = (r % 2) * 0.18;
+    for (let x = 0.04 - shift; x < W - 0.05; x += 0.62) {
+      const x0 = Math.max(0.04, x); const x1 = Math.min(W - 0.04, x + 0.56);
+      if (x1 - x0 < 0.12) continue;
+      const log = new Path2D(); log.roundRect(x0, y + 0.02, x1 - x0, rh - 0.04, 0.06);
+      pen.line(log, 0.02);
+      pen.line(M(x0 + 0.08, y + rh * 0.5) + L(x1 - 0.1, y + rh * 0.48), 0.01);
+      pen.line(circle(x1 - 0.06, y + rh * 0.5, Math.min(0.05, rh * 0.3)), 0.012);
+    }
+  }
+  for (const [mx, my] of [[0.3, 0.5], [0.9, 0.2], [1.4, 0.75], [1.7, 0.4]]) if (mx < W) pen.fill(circle(mx, my * H, 0.022));
+}
+
+const PLANTS = {
+  sagebrush: drawSagebrush, scrub_oak: drawScrubOak, aspen: drawAspen, porcini: drawPorcini,
+  cattail: drawCattail, brine_shrimp: drawBrineShrimp, water: drawWater, dam: drawDam,
+};
+// Pieces that show their pattern on top too (nothing usually covers them).
+const PATTERN_TOPS = { water: drawWater, dam: drawDam };
 
 function drawTop(pen) {
   const { W, H } = pen;
@@ -634,7 +761,7 @@ export function blockMaterials(sp) {
   const pal = palette(sp.color);
   const L = sp.l; const D = sp.w; const H = sp.h;
   const plain = faceMaterial(pal, L, D, () => {});
-  const top = faceMaterial(pal, L, D, drawTop);
+  const top = faceMaterial(pal, L, D, PATTERN_TOPS[sp.id] || drawTop);
   let mats;
   const plant = PLANTS[sp.id];
   if (plant) {

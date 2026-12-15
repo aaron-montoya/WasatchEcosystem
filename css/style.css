@@ -130,3 +130,6 @@ table.scores tr.win td { font-weight: 700; }
   #panel { width: auto; border-left: 0; border-top: 1px solid var(--line); flex: 1; }
   .goalbar { order: 5; flex-basis: 100%; }
 }
+label.toggle { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid #d9d2c3; border-radius: 10px; background: #fbf8f1; cursor: pointer; font-size: 14px; line-height: 1.35; }
+label.toggle input { width: 20px; height: 20px; margin-top: 2px; flex: none; accent-color: #2E86C1; }
+label.toggle .muted { font-size: 12.5px; }

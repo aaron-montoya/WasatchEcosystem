@@ -1,7 +1,7 @@
 // Pure game logic: no DOM, no three.js. Safe to run in Node for tests.
 import {
   GRID, ROUNDS, HAND_SIZE, PICKS_PER_ROUND, FORAGE_SAGEBRUSH, GOALS_REVEALED,
-  TIERS, SPECIES, SPECIES_BY_ID, GOALS, GOALS_BY_ID,
+  TIERS, SPECIES, SPECIES_BY_ID, GOALS, GOALS_BY_ID, EXPANSIONS,
 } from './data.js';
 
 // ---------- Random ----------
@@ -58,7 +58,7 @@ export function footprint(sp, x, z, rot) {
 }
 
 const tierOf = (piece) => SPECIES_BY_ID[piece.sp].tier;
-const isAnimalTier = (t) => t === 'Herbivore' || t === 'Predator' || t === 'Omnivore' || t === 'Apex';
+export const isAnimalTier = (t) => t === 'Herbivore' || t === 'Predator' || t === 'Omnivore' || t === 'Apex';
 
 function eatsOk(sp, top) {
   if (!top) return false;
@@ -66,7 +66,7 @@ function eatsOk(sp, top) {
   switch (sp.tier) {
     case 'Herbivore': return t === 'Plant';
     case 'Predator': return t === 'Herbivore';
-    case 'Omnivore': return t !== 'Apex';
+    case 'Omnivore': return t === 'Plant' || isAnimalTier(t);
     case 'Apex': return t === 'Herbivore' || t === 'Predator' || t === 'Omnivore';
     default: return false;
   }
@@ -89,6 +89,21 @@ export function canPlace(board, spId, x, z, rot = 0) {
   const base = heights[0];
   if (!heights.every((h) => h === base)) {
     return { ok: false, reason: 'Every cell under it must be the same height.', base, cells };
+  }
+  const isWater = (t) => t && t.sp === 'water';
+  if (sp.terrain) {
+    if (base !== 0) return { ok: false, reason: `${sp.name} goes on bare ground.`, base, cells };
+    return { ok: true, reason: '', base, cells };
+  }
+  if (tops.some((t) => t && t.sp === 'dam')) {
+    return { ok: false, reason: 'Nothing goes on top of a Dam.', base, cells };
+  }
+  if (sp.wetland) {
+    if (!tops.every(isWater)) return { ok: false, reason: `${sp.name} only goes on Water.`, base, cells };
+    return { ok: true, reason: '', base, cells };
+  }
+  if (tops.some(isWater)) {
+    return { ok: false, reason: 'Only Cattail and Brine Shrimp go on Water.', base, cells };
   }
   if (spId === 'porcini') {
     const top = tops[0];
@@ -148,6 +163,78 @@ export function emptyGroundCells(board) {
   return out;
 }
 
+// ---------- Wetlands: Dam, Water and Flood ----------
+const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+function touches(cellsA, cellsB) {
+  const set = new Set(cellsB.map(([x, z]) => `${x},${z}`));
+  return cellsA.some(([x, z]) => N4.some(([dx, dz]) => set.has(`${x + dx},${z + dz}`)));
+}
+const cellsOf = (board, test) => board.pieces.filter(test).flatMap((p) => p.cells);
+
+/**
+ * Check any placing action for the active player, including the Beaver's
+ * follow-up Dam and Water. Returns { ok, reason, base }.
+ */
+export function checkAction(state, pi, action) {
+  const p = state.players[pi];
+  const board = p.board;
+  const k = action.kind;
+  if (p.pending) {
+    if (k === 'skip') return { ok: true, reason: '', base: 0 };
+    if (p.pending.stage === 'dam' && k === 'dam') {
+      if (state.damsLeft <= 0) return { ok: false, reason: 'No Dams left in the supply.', base: 0 };
+      const r = canPlace(board, 'dam', action.x, action.z, action.rot || 0);
+      if (!r.ok) return r;
+      if (!touches(r.cells, board.pieces[p.pending.beaver].cells)) return { ...r, ok: false, reason: 'The Dam has to go next to your Beaver.' };
+      return r;
+    }
+    if (p.pending.stage === 'water' && k === 'water') {
+      if (state.waterLeft <= 0) return { ok: false, reason: 'No Water left in the supply.', base: 0 };
+      const r = canPlace(board, 'water', action.x, action.z, 0);
+      if (!r.ok) return r;
+      if (!touches(r.cells, board.pieces[p.pending.dam].cells)) return { ...r, ok: false, reason: 'Water from a Dam goes next to that Dam.' };
+      return r;
+    }
+    return { ok: false, reason: 'Finish your Beaver\'s Dam first.', base: 0 };
+  }
+  if (k === 'place') return canPlace(board, p.pick, action.x, action.z, action.rot || 0);
+  if (k === 'forage') {
+    if (state.forageLeft <= 0) return { ok: false, reason: 'No Forage Sagebrush left.', base: 0 };
+    const r = canPlace(board, 'sagebrush', action.x, action.z, 0);
+    if (r.ok && r.base !== 0) return { ...r, ok: false, reason: 'Forage Sagebrush goes on bare ground.' };
+    return r;
+  }
+  if (k === 'flood') {
+    if (!state.options.wetlands) return { ok: false, reason: 'Flood is part of the Wetlands expansion.', base: 0 };
+    if (state.waterLeft <= 0) return { ok: false, reason: 'No Water left in the supply.', base: 0 };
+    const r = canPlace(board, 'water', action.x, action.z, 0);
+    if (!r.ok) return r;
+    const water = cellsOf(board, (q) => q.sp === 'water');
+    if (water.length && !touches(r.cells, water)) return { ...r, ok: false, reason: 'New Water has to go next to your other Water.' };
+    return r;
+  }
+  if (k === 'discard') return { ok: true, reason: '', base: 0 };
+  return { ok: false, reason: 'Unknown action.', base: 0 };
+}
+
+/** All legal anchors for a placing action kind ('place', 'forage', 'flood', 'dam', 'water'). */
+export function legalActions(state, pi, kind) {
+  const p = state.players[pi];
+  const spId = { place: p.pick, forage: 'sagebrush', flood: 'water', dam: 'dam', water: 'water' }[kind];
+  const sp = SPECIES_BY_ID[spId];
+  const rots = (kind === 'place' || kind === 'dam') && sp.w !== sp.l ? [0, 1] : [0];
+  const out = [];
+  for (const rot of rots) {
+    for (let z = 0; z < GRID; z++) {
+      for (let x = 0; x < GRID; x++) {
+        const r = checkAction(state, pi, { kind, x, z, rot });
+        if (r.ok) out.push({ kind, x, z, rot, base: r.base });
+      }
+    }
+  }
+  return out;
+}
+
 // ---------- Goals ----------
 function lineOfThree(flag) {
   for (let z = 0; z < GRID; z++) {
@@ -175,6 +262,18 @@ export const GOAL_CHECKS = {
   herd: (b) => ['pika', 'mule_deer', 'moose'].every((id) => b.pieces.some((p) => p.sp === id)),
   den_row: (b) => lineOfThree((x, z) => stackHas(b, x, z, (p) => tierOf(p) === 'Predator')),
   no_bare_ground: (b) => [[0, 0], [GRID - 1, 0], [0, GRID - 1], [GRID - 1, GRID - 1]].every(([x, z]) => heightAt(b, x, z) > 0),
+  wetland: (b) => lineOfThree((x, z) => stackHas(b, x, z, (p) => p.sp === 'water')),
+  beaver_pond: (b) => b.pieces.some((d) => d.sp === 'dam'
+    && b.pieces.filter((w) => w.sp === 'water' && touches(w.cells, d.cells)).length >= 2),
+  shorebirds: (b) => ['avocet', 'pelican'].every((id) => b.pieces.some((p) => p.sp === id)),
+  cattail_marsh: (b) => {
+    const c = b.pieces.filter((p) => p.sp === 'cattail');
+    return c.some((a, i) => c.some((d, j) => j !== i && touches(a.cells, d.cells)));
+  },
+  lake_food_chain: (b) => b.cells.some((st) => {
+    const ids = new Set(st.map((pi) => b.pieces[pi].sp));
+    return ids.has('water') && ids.has('brine_shrimp') && (ids.has('avocet') || ids.has('pelican')) && ids.has('golden_eagle');
+  }),
   bear_country: (b) => b.pieces.some((p) => p.sp === 'black_bear' && p.below.some((bi) => bi !== null && isAnimalTier(tierOf(b.pieces[bi])))),
 };
 
@@ -184,7 +283,7 @@ export function scoreBoard(board, goalIds = []) {
   const species = new Set();
   for (const p of board.pieces) {
     food += TIERS[tierOf(p)].points;
-    species.add(p.sp);
+    if (!SPECIES_BY_ID[p.sp].terrain) species.add(p.sp);
   }
   const goals = goalIds.reduce((s, g) => s + GOALS_BY_ID[g].points, 0);
   const empty = emptyGroundCells(board).length;
@@ -192,21 +291,34 @@ export function scoreBoard(board, goalIds = []) {
 }
 
 // ---------- Game flow ----------
-export function buildDeck() {
+const enabled = (item, options) => !item.expansion || !!(options && options[item.expansion]);
+
+export function buildDeck(options = {}) {
   const deck = [];
-  for (const sp of SPECIES) for (let i = 0; i < sp.count; i++) deck.push(sp.id);
+  for (const sp of SPECIES) if (enabled(sp, options)) for (let i = 0; i < sp.count; i++) deck.push(sp.id);
   return deck;
+}
+
+function pickGoals(options, rng) {
+  const base = shuffle(GOALS.filter((g) => !g.expansion).map((g) => g.id), rng);
+  if (!options.wetlands) return base.slice(0, GOALS_REVEALED);
+  // With the expansion: one base goal and one Wetlands goal, so the new pieces matter.
+  const wet = shuffle(GOALS.filter((g) => g.expansion === 'wetlands').map((g) => g.id), rng);
+  return [base[0], wet[0]];
 }
 
 /**
  * players: [{ name, type: 'human' | 'cpu' }]
+ * options: { wetlands: boolean }
  */
-export function newGame(players, seed = Date.now()) {
+export function newGame(players, seed = Date.now(), options = {}) {
   const rng = makeRng(seed);
-  const deck = shuffle(buildDeck(), rng);
-  const goals = shuffle(GOALS.map((g) => g.id), rng).slice(0, GOALS_REVEALED);
+  const opts = { wetlands: !!options.wetlands };
+  const deck = shuffle(buildDeck(opts), rng);
+  const goals = pickGoals(opts, rng);
   const state = {
     seed,
+    options: opts,
     players: players.map((p, i) => ({
       name: p.name || `Player ${i + 1}`,
       type: p.type || 'human',
@@ -214,6 +326,7 @@ export function newGame(players, seed = Date.now()) {
       hand: [],
       pick: null,
       placed: false,
+      pending: null,
       goals: [],
       lastAction: null,
     })),
@@ -222,6 +335,8 @@ export function newGame(players, seed = Date.now()) {
     round: 0,
     pickNum: 0,
     forageLeft: FORAGE_SAGEBRUSH,
+    waterLeft: opts.wetlands ? EXPANSIONS.wetlands.water : 0,
+    damsLeft: opts.wetlands ? EXPANSIONS.wetlands.dams : 0,
     goals,
     claimed: {}, // goalId -> [playerIndex]
     phase: 'pick',
@@ -261,28 +376,66 @@ export function choosePick(state, pi, handIndex) {
 }
 
 /**
- * action: { kind: 'place', x, z, rot } | { kind: 'forage', x, z } | { kind: 'discard' }
+ * action: { kind: 'place', x, z, rot } | { kind: 'forage', x, z } | { kind: 'flood', x, z }
+ *       | { kind: 'discard' }
+ * While a Beaver's follow-up is pending: { kind: 'dam', x, z, rot } | { kind: 'water', x, z } | { kind: 'skip' }
  */
 export function resolvePlacement(state, pi, action) {
   if (state.phase !== 'place') throw new Error('Not placing right now.');
   const p = state.players[pi];
   if (p.placed) throw new Error('Already placed.');
+  const chk = checkAction(state, pi, action);
+  if (!chk.ok) throw new Error(chk.reason);
   const card = p.pick;
   const sp = SPECIES_BY_ID[card];
+
+  if (p.pending) {
+    if (action.kind === 'dam') {
+      placePiece(p.board, 'dam', action.x, action.z, action.rot || 0);
+      state.damsLeft -= 1;
+      p.pending = { stage: 'water', dam: p.board.pieces.length - 1, left: 2 };
+      state.log.push(`${p.name} built a Dam.`);
+    } else if (action.kind === 'water') {
+      placePiece(p.board, 'water', action.x, action.z, 0);
+      state.waterLeft -= 1;
+      p.pending.left -= 1;
+      state.log.push(`${p.name} added Water next to the Dam.`);
+    } else {
+      p.pending = null;
+    }
+    // Water from the Dam ends after 2 blocks, or sooner if none can go anywhere.
+    if (p.pending && p.pending.stage === 'water' && (p.pending.left <= 0 || !legalActions(state, pi, 'water').length)) p.pending = null;
+    if (!p.pending) finishPlayer(state, p);
+    return;
+  }
+
   if (action.kind === 'place') {
     placePiece(p.board, card, action.x, action.z, action.rot || 0);
     p.lastAction = `placed ${sp.name}`;
+    if (card === 'beaver' && state.options.wetlands && state.damsLeft > 0) {
+      p.pending = { stage: 'dam', beaver: p.board.pieces.length - 1 };
+      if (legalActions(state, pi, 'dam').length) { state.log.push(`${p.name} ${p.lastAction}.`); return; }
+      p.pending = null;
+    }
   } else if (action.kind === 'forage') {
-    if (state.forageLeft <= 0) throw new Error('No Forage Sagebrush left.');
     placePiece(p.board, 'sagebrush', action.x, action.z, 0, true);
     state.forageLeft -= 1;
     state.discard.push(card);
     p.lastAction = `discarded ${sp.name} to Forage a Sagebrush`;
+  } else if (action.kind === 'flood') {
+    placePiece(p.board, 'water', action.x, action.z, 0);
+    state.waterLeft -= 1;
+    state.discard.push(card);
+    p.lastAction = `discarded ${sp.name} to Flood a Water block`;
   } else {
     state.discard.push(card);
     p.lastAction = `discarded ${sp.name}`;
   }
   state.log.push(`${p.name} ${p.lastAction}.`);
+  finishPlayer(state, p);
+}
+
+function finishPlayer(state, p) {
   p.placed = true;
   if (state.players.every((pl) => pl.placed)) finishPickStep(state);
 }

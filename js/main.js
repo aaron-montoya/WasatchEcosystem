@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import {
-  newGame, choosePick, resolvePlacement, canPlace, legalPlacements, emptyGroundCells,
+  newGame, choosePick, resolvePlacement, checkAction, legalActions, emptyGroundCells,
   footprint, scoreBoard, ranking, passDirection,
 } from './game.js';
 import { cpuChoosePick, cpuChoosePlacement } from './ai.js';
 import { blockMaterials, ghostMaterials } from './blockArt.js';
 import {
-  GRID, ROUNDS, PICKS_PER_ROUND, TIERS, SPECIES, SPECIES_BY_ID, GOALS_BY_ID, FORAGE_SAGEBRUSH,
+  GRID, ROUNDS, PICKS_PER_ROUND, TIERS, SPECIES, SPECIES_BY_ID, GOALS, GOALS_BY_ID, FORAGE_SAGEBRUSH, EXPANSIONS,
 } from './data.js';
 
 const PLAYER_COLORS = ['#34506A', '#A44A2A', '#5E7F47', '#7B3FA0'];
@@ -24,7 +24,7 @@ let setup = loadSetup();
 const ui = {
   active: -1,
   rot: 0,
-  forage: false,
+  mode: 'card', // card | forage | flood | dam | water
   selected: null,
   handoffFor: -1,
   revealShown: false,
@@ -264,8 +264,14 @@ function placing() {
   return state && state.phase === 'place' && ui.active >= 0 && state.players[ui.active].type === 'human'
     && !state.players[ui.active].placed && overlay.classList.contains('hidden') && !ui.waiting;
 }
+const MODE_SPECIES = { forage: 'sagebrush', flood: 'water', dam: 'dam', water: 'water' };
 function currentSpecies() {
-  return ui.forage ? 'sagebrush' : state.players[ui.active].pick;
+  return MODE_SPECIES[ui.mode] || state.players[ui.active].pick;
+}
+const canRotate = () => ui.mode === 'card' || ui.mode === 'dam';
+function actionFor(anchor) {
+  const kind = ui.mode === 'card' ? 'place' : ui.mode;
+  return { kind, x: anchor.x, z: anchor.z, rot: anchor.rot };
 }
 
 function cellFromEvent(ev) {
@@ -286,7 +292,7 @@ function cellFromEvent(ev) {
 
 function anchorFor(cell) {
   const sp = SPECIES_BY_ID[currentSpecies()];
-  const rot = ui.forage ? 0 : ui.rot;
+  const rot = canRotate() ? ui.rot : 0;
   const { lx, lz } = footprint(sp, 0, 0, rot);
   return { x: Math.min(cell.x, GRID - lx), z: Math.min(cell.z, GRID - lz), rot };
 }
@@ -297,10 +303,9 @@ function showGhost(anchor) {
   const p = state.players[ui.active];
   const spId = currentSpecies();
   const sp = SPECIES_BY_ID[spId];
-  const res = canPlace(p.board, spId, anchor.x, anchor.z, anchor.rot);
-  let ok = res.ok;
-  let reason = res.reason;
-  if (ui.forage && ok && res.base !== 0) { ok = false; reason = 'Forage Sagebrush goes on bare ground.'; }
+  const res = checkAction(state, ui.active, actionFor(anchor));
+  const ok = res.ok;
+  const reason = res.reason;
   const { lx, lz } = footprint(sp, anchor.x, anchor.z, anchor.rot);
   if (ghostSpecies !== spId) {
     ghostSpecies = spId;
@@ -317,7 +322,8 @@ function showGhost(anchor) {
   const xs = Math.min(1.1, Math.max(0.8, Math.min(lx, lz, sp.h) * 0.9));
   ghostX.scale.set(xs, xs, 1);
   ghost.visible = true;
-  if (ok) setHint(`${ui.forage ? 'Forage Sagebrush' : sp.name} fits here (sits at height ${res.base}). Click or tap again to place.`, 'good');
+  const label = { forage: 'Forage Sagebrush', flood: 'Water', water: 'Water', dam: 'The Dam' }[ui.mode] || sp.name;
+  if (ok) setHint(`${label} fits here (sits at height ${res.base}). Click or tap again to place.`, 'good');
   else setHint(reason, 'bad');
   return ok;
 }
@@ -358,7 +364,8 @@ canvas.addEventListener('pointerup', (ev) => {
 window.addEventListener('keydown', (ev) => {
   if (!placing()) return;
   if (ev.key === 'r' || ev.key === 'R') rotate();
-  if (ev.key === 'f' || ev.key === 'F') toggleForage();
+  if (ev.key === 'f' || ev.key === 'F') toggleMode('forage');
+  if (ev.key === 'w' || ev.key === 'W') toggleMode('flood');
 });
 
 function rotate() {
@@ -367,10 +374,11 @@ function rotate() {
   if (ui.anchor) showGhost(anchorFor(ui.anchor));
   renderPlacePanel(ui.active);
 }
-function toggleForage() {
+function toggleMode(mode) {
   const p = state.players[ui.active];
-  if (!ui.forage && (state.forageLeft <= 0 || !emptyGroundCells(p.board).length)) return;
-  ui.forage = !ui.forage;
+  if (p.pending) return;
+  if (ui.mode !== mode && !legalActions(state, ui.active, mode).length) return;
+  ui.mode = ui.mode === mode ? 'card' : mode;
   ui.tapAnchor = null;
   ghost.visible = false;
   renderPlacePanel(ui.active);
@@ -379,8 +387,7 @@ function toggleForage() {
 
 function commitPlacement(anchor) {
   const i = ui.active;
-  const action = ui.forage ? { kind: 'forage', x: anchor.x, z: anchor.z } : { kind: 'place', x: anchor.x, z: anchor.z, rot: anchor.rot };
-  doResolve(i, action);
+  doResolve(i, actionFor(anchor));
 }
 
 function doResolve(i, action) {
@@ -389,7 +396,7 @@ function doResolve(i, action) {
   ghost.visible = false;
   ui.anchor = null;
   ui.tapAnchor = null;
-  ui.forage = false;
+  ui.mode = state.players[i].pending ? state.players[i].pending.stage : 'card';
   ui.rot = 0;
   setHint('');
   refreshPieces(i);
@@ -404,8 +411,8 @@ function humans() { return state.players.filter((p) => p.type === 'human').lengt
 function startGame(players) {
   const params = new URLSearchParams(location.search);
   const seed = params.has('seed') ? Number(params.get('seed')) : Math.floor(Math.random() * 1e9);
-  state = newGame(players, seed);
-  Object.assign(ui, { active: -1, rot: 0, forage: false, selected: null, handoffFor: -1, revealShown: false, anchor: null, tapAnchor: null, waiting: false });
+  state = newGame(players, seed, { wetlands: !!setup.wetlands });
+  Object.assign(ui, { active: -1, rot: 0, mode: 'card', selected: null, handoffFor: -1, revealShown: false, anchor: null, tapAnchor: null, waiting: false });
   closeOverlay();
   buildBoards();
   overview();
@@ -439,7 +446,7 @@ function advance() {
     const next = state.players.findIndex((p) => !p.placed);
     ui.active = next;
     ui.rot = 0;
-    ui.forage = false;
+    ui.mode = state.players[next].pending ? state.players[next].pending.stage : 'card';
     updateActiveHighlight();
     focusBoard(next);
     if (state.players[next].type === 'cpu') {
@@ -482,7 +489,8 @@ function renderTop() {
     $('status').textContent = 'Game over';
   } else {
     const dir = passDirection(state.round) > 0 ? 'left' : 'right';
-    $('status').textContent = `Round ${state.round + 1}/${ROUNDS} · Pick ${state.pickNum + 1}/${PICKS_PER_ROUND} · Passing ${dir} · Forage Sagebrush left: ${state.forageLeft}/${FORAGE_SAGEBRUSH}`;
+    const wet = state.options.wetlands ? ` · Water ${state.waterLeft} · Dams ${state.damsLeft}` : '';
+    $('status').textContent = `Round ${state.round + 1}/${ROUNDS} · Pick ${state.pickNum + 1}/${PICKS_PER_ROUND} · Passing ${dir} · Forage Sagebrush left: ${state.forageLeft}/${FORAGE_SAGEBRUSH}${wet}`;
   }
   $('goalbar').innerHTML = state.goals.map((g) => {
     const goal = GOALS_BY_ID[g];
@@ -506,7 +514,7 @@ function cardHTML(spId, { selected = false, isStatic = false, attrs = '' } = {})
       <div class="name">${esc(sp.name)}</div>
       <div class="meta">Size ${sp.w}×${sp.l}×${sp.h}</div>
       <div class="meta">Goes on: ${esc(sp.eats)}</div>
-      <div class="pts">${TIERS[sp.tier].points} pt${TIERS[sp.tier].points > 1 ? 's' : ''}</div>
+      <div class="pts">${sp.terrain ? 'No points' : `${TIERS[sp.tier].points} pt${TIERS[sp.tier].points > 1 ? 's' : ''}`}</div>
     </div>
   </${tag}>`;
 }
@@ -569,34 +577,65 @@ function renderPickPanel(i) {
 
 function renderPlacePanel(i) {
   const p = state.players[i];
+  if (p.pending) { renderPendingPanel(i); return; }
   const spId = p.pick;
-  const legal = legalPlacements(p.board, spId).length;
-  const canForage = state.forageLeft > 0 && emptyGroundCells(p.board).length > 0;
   const sp = SPECIES_BY_ID[spId];
+  const legal = legalActions(state, i, 'place').length;
+  const canForage = legalActions(state, i, 'forage').length > 0;
+  const wet = state.options.wetlands;
+  const canFlood = wet && legalActions(state, i, 'flood').length > 0;
   const rotatable = sp.w !== sp.l;
   let note;
-  if (ui.forage) note = 'Forage: place a Sagebrush from the supply on any bare ground cell. Your card is discarded.';
+  if (ui.mode === 'forage') note = 'Forage: place a Sagebrush from the supply on any bare ground cell. Your card is discarded.';
+  else if (ui.mode === 'flood') note = 'Flood: place a Water block on bare ground (next to your other Water, if you have any). Your card is discarded.';
   else if (legal) note = `${legal} legal spot${legal === 1 ? '' : 's'} on your board.`;
-  else note = `There's nowhere ${esc(sp.name)} can go. Forage or discard it.`;
+  else note = `There's nowhere ${esc(sp.name)} can go. ${wet ? 'Forage, Flood' : 'Forage'} or discard it.`;
+  if (ui.mode === 'card' && spId === 'beaver' && wet && state.damsLeft > 0) note += ' After the Beaver, you build a Dam next to it and add up to 2 Water.';
+  const modeBtn = (mode, label, key, can) => (ui.mode === mode
+    ? `<button class="btn secondary" data-mode="${mode}" type="button">Back to my card</button>`
+    : `<button class="btn secondary" data-mode="${mode}" type="button" ${can ? '' : 'disabled'}>${label} (${key})</button>`);
   const html = `<div>
     <h2>${esc(p.name)}, place your card</h2>
     <div style="margin:8px 0">${cardHTML(spId, { isStatic: true })}</div>
     <p class="muted" style="margin:0 0 10px">${note}</p>
     <div class="btnrow">
-      ${!ui.forage && rotatable ? '<button class="btn secondary" id="btnRotate" type="button">Rotate (R)</button>' : ''}
-      ${ui.forage ? '<button class="btn secondary" id="btnForage" type="button">Back to my card</button>'
-    : `<button class="btn secondary" id="btnForage" type="button" ${canForage ? '' : 'disabled'}>Forage instead (F)</button>`}
+      ${ui.mode === 'card' && rotatable ? '<button class="btn secondary" id="btnRotate" type="button">Rotate (R)</button>' : ''}
+      ${ui.mode !== 'flood' ? modeBtn('forage', 'Forage instead', 'F', canForage) : ''}
+      ${wet && ui.mode !== 'forage' ? modeBtn('flood', 'Flood instead', 'W', canFlood) : ''}
       <button class="btn danger" id="btnDiscard" type="button">Discard</button>
     </div>
   </div>`;
   renderSidePanel(html);
   const r = $('btnRotate');
   if (r) r.addEventListener('click', rotate);
-  $('btnForage').addEventListener('click', toggleForage);
+  panel.querySelectorAll('[data-mode]').forEach((el) => el.addEventListener('click', () => toggleMode(el.dataset.mode)));
   $('btnDiscard').addEventListener('click', () => {
     if (legal && !confirm(`Discard ${sp.name} and place nothing?`)) return;
     doResolve(i, { kind: 'discard' });
   });
+}
+
+function renderPendingPanel(i) {
+  const p = state.players[i];
+  const dam = p.pending.stage === 'dam';
+  ui.mode = p.pending.stage;
+  const spots = legalActions(state, i, p.pending.stage).length;
+  const title = dam ? 'Build a Dam' : `Add Water (${p.pending.left} left)`;
+  const note = dam
+    ? 'Place a Dam on bare ground next to your Beaver. Nothing can stack on a Dam.'
+    : 'Place Water on bare ground next to the Dam. Only Cattail and Brine Shrimp can go on Water.';
+  renderSidePanel(`<div>
+    <h2>${esc(p.name)}: ${title}</h2>
+    <div style="margin:8px 0">${cardHTML(dam ? 'dam' : 'water', { isStatic: true })}</div>
+    <p class="muted" style="margin:0 0 10px">${note} ${spots} legal spot${spots === 1 ? '' : 's'}.</p>
+    <div class="btnrow">
+      ${dam ? '<button class="btn secondary" id="btnRotate" type="button">Rotate (R)</button>' : ''}
+      <button class="btn secondary" id="btnSkip" type="button">${dam ? 'Skip the Dam' : 'Done'}</button>
+    </div>
+  </div>`);
+  const r = $('btnRotate');
+  if (r) r.addEventListener('click', rotate);
+  $('btnSkip').addEventListener('click', () => doResolve(i, { kind: 'skip' }));
 }
 
 // ---------- Overlays ----------
@@ -667,11 +706,15 @@ function showSetup() {
       <select id="setupCount">${[2, 3, 4].map((k) => `<option value="${k}" ${k === n ? 'selected' : ''}>${k} players</option>`).join('')}</select>
     </label>
     <div style="display:flex;flex-direction:column;gap:8px">${rows}</div>
+    <h3 style="margin:14px 0 6px">Expansions</h3>
+    <label class="toggle"><input type="checkbox" id="setupWetlands" ${setup.wetlands ? 'checked' : ''}>
+      <span><b>${EXPANSIONS.wetlands.name}</b><br><span class="muted">Cattail, Brine Shrimp, Beaver, American Avocet and Pelican, plus Water and Dam blocks.</span></span></label>
     <div class="btnrow"><button class="btn" id="ovStart" type="button">Start game</button>
     ${state ? '<button class="btn secondary" id="ovCancel" type="button">Cancel</button>' : ''}</div>`);
   const sync = () => {
     overlay.querySelectorAll('[data-name]').forEach((el) => { setup.players[+el.dataset.name].name = el.value.trim() || `Player ${+el.dataset.name + 1}`; });
     overlay.querySelectorAll('[data-type]').forEach((el) => { setup.players[+el.dataset.type].type = el.value; });
+    setup.wetlands = $('setupWetlands').checked;
   };
   $('setupCount').addEventListener('change', (ev) => {
     sync();
@@ -690,7 +733,8 @@ function showSetup() {
 }
 
 function showRules() {
-  const species = SPECIES.map((s) => `<li><b>${s.name}</b> (${s.tier}, ${s.w}×${s.l}×${s.h}, ${s.count} cards): ${esc(s.eats)}</li>`).join('');
+  const wet = state ? state.options.wetlands : !!setup.wetlands;
+  const species = SPECIES.filter((s) => !s.terrain && (!s.expansion || wet)).map((s) => `<li><b>${s.name}</b> (${s.tier}, ${s.w}×${s.l}×${s.h}, ${s.count} cards): ${esc(s.eats)}</li>`).join('');
   openOverlay(`<h2>How to play</h2><div class="rules">
     <p><b>Goal:</b> build the best Wasatch ecosystem in your 4×4 area. Every creature has to stand on the food it eats.</p>
     <h3>Each round (4 rounds)</h3>
@@ -707,6 +751,12 @@ function showRules() {
     <li>Variety: +1 per different species.</li>
     <li>Trail goals: 2 are revealed each game. The first to meet one claims its points; ties on the same placement both score.</li>
     <li>Tiebreaker: fewer empty cells.</li></ul>
+    ${wet ? `<h3>${EXPANSIONS.wetlands.name}</h3>
+    <ul><li><b>Water</b> blocks go on bare ground. Only Cattail and Brine Shrimp can go on Water, and they can only go on Water. Water never stacks on Water.</li>
+    <li><b>Beaver:</b> after you place a Beaver, build a <b>Dam</b> on bare ground next to it, then add up to 2 Water next to the Dam. Nothing goes on top of a Dam.</li>
+    <li><b>Flood:</b> instead of placing your pick, discard it to put 1 Water on bare ground, next to your other Water if you have any.</li>
+    <li>Water and Dams score no points, but they cover the ground (they count for No Bare Ground).</li>
+    <li>With the expansion on, the 2 revealed goals are 1 base goal and 1 Wetlands goal.</li></ul>` : ''}
     <h3>Species</h3><ul>${species}</ul>
   </div><div class="btnrow"><button class="btn" id="ovOk" type="button">Close</button></div>`);
   $('ovOk').addEventListener('click', () => { closeOverlay(); if (state) advanceRefresh(); });

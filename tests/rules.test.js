@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { newBoard, canPlace, placePiece, heightAt, GOAL_CHECKS, scoreBoard, newGame, choosePick, resolvePlacement, ranking, legalPlacements } from '../js/game.js';
 import { cpuChoosePick, cpuChoosePlacement } from '../js/ai.js';
-import { SPECIES } from '../js/data.js';
+import { SPECIES, SPECIES_BY_ID } from '../js/data.js';
+import { checkAction, legalActions } from '../js/game.js';
 
 let n = 0; const t = (name, fn) => { fn(); n++; };
 
@@ -100,11 +101,75 @@ t('full CPU games run to completion for 2-4 players', () => {
       const total = st.players.reduce((s, p) => s + p.board.pieces.length, 0) + st.discard.length;
       assert.ok(total >= np * 20, 'cards accounted');
       for (const p of st.players) assert.ok(p.board.pieces.length <= 20);
-      const cardsUsed = st.players.reduce((s, p) => s + p.board.pieces.filter((pc) => !pc.forage).length, 0) + st.discard.length;
+      const cardsUsed = st.players.reduce((s, p) => s + p.board.pieces.filter((pc) => !pc.forage && !SPECIES_BY_ID[pc.sp].terrain).length, 0) + st.discard.length;
       assert.equal(cardsUsed, np * 20, "every dealt card is picked: placed, foraged, or discarded by choice");
       assert.ok(st.players.every((p) => p.hand.length === 0));
       const r = ranking(st);
       assert.equal(r.length, np);
+    }
+  }
+});
+
+t('wetlands: water, wetland species and dams', () => {
+  const b = newBoard();
+  placePiece(b, 'water', 0, 0);
+  assert.equal(canPlace(b, 'sagebrush', 0, 0).ok, false, 'land plant not on water');
+  assert.equal(canPlace(b, 'cattail', 1, 1).ok, false, 'cattail needs water');
+  assert.ok(canPlace(b, 'cattail', 0, 0).ok);
+  assert.ok(canPlace(b, 'brine_shrimp', 0, 0).ok);
+  assert.equal(canPlace(b, 'pika', 0, 0).ok, false, 'pika not on water');
+  assert.equal(canPlace(b, 'raccoon', 0, 0, 1).ok, false, 'omnivore not on water');
+  assert.equal(canPlace(b, 'water', 0, 0).ok, false, 'no water on water');
+  placePiece(b, 'brine_shrimp', 0, 0);
+  assert.ok(canPlace(b, 'avocet', 0, 0).ok);
+  placePiece(b, 'avocet', 0, 0);
+  placePiece(b, 'golden_eagle', 0, 0);
+  assert.ok(GOAL_CHECKS.lake_food_chain(b));
+  placePiece(b, 'dam', 2, 0, 0);
+  assert.equal(canPlace(b, 'pika', 2, 0).ok, false, 'nothing on a dam');
+  assert.ok(GOAL_CHECKS.no_bare_ground(b) === false);
+  const s = scoreBoard(b, []);
+  assert.equal(s.variety, 3, 'terrain is not a species');
+});
+
+t('wetlands: beaver builds a dam, then water next to it', () => {
+  const st = newGame([{ name: 'A', type: 'human' }, { name: 'B', type: 'human' }], 3, { wetlands: true });
+  const a = st.players[0]; const bb = st.players[1];
+  placePiece(a.board, 'sagebrush', 0, 0); placePiece(a.board, 'sagebrush', 1, 0);
+  a.hand = ['beaver']; bb.hand = ['sagebrush'];
+  choosePick(st, 0, 0); choosePick(st, 1, 0);
+  resolvePlacement(st, 0, { kind: 'place', x: 0, z: 0, rot: 0 });
+  assert.equal(a.pending.stage, 'dam');
+  assert.equal(checkAction(st, 0, { kind: 'dam', x: 2, z: 2, rot: 0 }).ok, false, 'dam must touch beaver');
+  resolvePlacement(st, 0, { kind: 'dam', x: 0, z: 1, rot: 0 });
+  assert.equal(st.damsLeft, 3);
+  assert.equal(a.pending.stage, 'water');
+  assert.equal(checkAction(st, 0, { kind: 'water', x: 3, z: 3 }).ok, false, 'water must touch dam');
+  resolvePlacement(st, 0, { kind: 'water', x: 0, z: 2 });
+  resolvePlacement(st, 0, { kind: 'water', x: 2, z: 1 });
+  assert.equal(a.pending, null);
+  assert.equal(a.placed, true);
+  assert.ok(GOAL_CHECKS.beaver_pond(a.board));
+  // Flood must grow an existing pond.
+  assert.equal(checkAction(st, 0, { kind: 'flood', x: 3, z: 3 }).ok, false, 'flood far from the pond');
+  assert.ok(legalActions(st, 0, 'flood').length > 0);
+});
+
+t('wetlands: full CPU games run to completion', () => {
+  for (let np = 2; np <= 4; np++) {
+    for (let seed = 1; seed <= 30; seed++) {
+      const st = newGame(Array.from({ length: np }, (_, i) => ({ name: `CPU ${i + 1}`, type: 'cpu' })), seed, { wetlands: true });
+      let guard = 0;
+      while (st.phase !== 'gameover' && guard++ < 3000) {
+        if (st.phase === 'pick') st.players.forEach((p, i) => { if (!p.pick) choosePick(st, i, cpuChoosePick(st, i)); });
+        else if (st.phase === 'place') {
+          const i = st.players.findIndex((p) => !p.placed);
+          resolvePlacement(st, i, cpuChoosePlacement(st, i));
+        }
+      }
+      assert.equal(st.phase, 'gameover');
+      assert.equal(st.goals.length, 2);
+      assert.ok(st.waterLeft >= 0 && st.damsLeft >= 0);
     }
   }
 });

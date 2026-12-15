@@ -38,3 +38,12 @@ Game data (species, counts, goals) lives in `js/data.js`, so balance changes are
 ## Block gallery
 
 See every block up close, with its engraved art on all four sides: https://aaron-montoya.github.io/WasatchEcosystem/blocks.html
+
+## Great Salt Lake & Wetlands expansion
+
+Turn it on with the checkbox on the New game screen. It adds Cattail, Brine Shrimp, Beaver, American Avocet and Pelican, plus Water and Dam blocks:
+
+- Water blocks go on bare ground. Only Cattail and Brine Shrimp go on Water, and only on Water. Water never stacks on Water.
+- After placing a Beaver, build a Dam next to it, then add up to 2 Water next to the Dam. Nothing goes on a Dam.
+- Flood: discard your pick to place 1 Water on bare ground, next to your other Water if you have any.
+- Water and Dams score nothing but cover the ground. One of the 2 revealed goals is a Wetlands goal.
