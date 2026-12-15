@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wasatch Ecosystem – Blocks</title>
+  <link rel="icon" href="data:,">
+  <style>
+    html, body { margin: 0; height: 100%; background: #d9d6cf; font-family: system-ui, sans-serif; }
+    canvas { display: block; width: 100%; height: 100%; }
+    #bar { position: fixed; top: 0; left: 0; right: 0; display: flex; gap: 8px; align-items: center; padding: 10px 14px; background: rgba(255,255,255,0.85); font-size: 14px; flex-wrap: wrap; }
+    #bar a { color: #34506a; }
+    #bar button { border: 1px solid #aaa; background: #fff; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  </style>
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.min.js", "three/addons/OrbitControls.js": "./vendor/OrbitControls.js" } }
+  </script>
+</head>
+<body>
+  <div id="bar"><b>Block gallery</b> · drag to orbit · <button id="spin" type="button">Pause spin</button> <a href="./">Back to the game</a></div>
+  <canvas id="c"></canvas>
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/OrbitControls.js';
+    import { SPECIES } from './js/data.js';
+    import { blockMaterials } from './js/blockArt.js';
+
+    const canvas = document.getElementById('c');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#d9d6cf');
+    const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 200);
+    const controls = new OrbitControls(camera, canvas);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x8a7f6a, 1.5));
+    const sun = new THREE.DirectionalLight(0xffffff, 2.0); sun.position.set(-4, 8, 6); scene.add(sun);
+
+    const params = new URLSearchParams(location.search);
+    const only = params.get('only');
+    const list = only ? SPECIES.filter((s) => only.split(',').includes(s.id)) : SPECIES;
+    const cols = Math.min(4, list.length);
+    const spacing = 4.2;
+    const turntables = [];
+    list.forEach((sp, i) => {
+      const g = new THREE.Group();
+      const geo = new THREE.BoxGeometry(sp.l - 0.04, sp.h - 0.02, sp.w - 0.04);
+      const m = new THREE.Mesh(geo, blockMaterials(sp));
+      m.position.y = sp.h / 2;
+      g.add(m);
+      const col = i % cols; const row = Math.floor(i / cols);
+      g.position.set((col - (cols - 1) / 2) * spacing, 0, row * spacing);
+      g.rotation.y = Number(params.get('rot') || 0.6);
+      scene.add(g); turntables.push(g);
+      const lab = document.createElement('canvas'); lab.width = 512; lab.height = 96;
+      const lc = lab.getContext('2d'); lc.font = '600 44px system-ui'; lc.fillStyle = '#333'; lc.textAlign = 'center'; lc.fillText(sp.name, 256, 60);
+      const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(lab) }));
+      spr.scale.set(2.4, 0.45, 1); spr.position.set(g.position.x, -0.45, g.position.z + 1.6);
+      scene.add(spr);
+    });
+    const rows = Math.ceil(list.length / cols);
+    const center = new THREE.Vector3(0, 0.8, (rows - 1) * spacing / 2);
+    controls.target.copy(center);
+    const dist = Number(params.get('dist') || (list.length === 1 ? 5 : 8 + rows * 4.5));
+    camera.position.copy(center).add(new THREE.Vector3(0, dist * 0.55, dist));
+
+    let spin = params.get('spin') !== '0';
+    document.getElementById('spin').onclick = (e) => { spin = !spin; e.target.textContent = spin ? 'Pause spin' : 'Spin'; };
+    function resize() {
+      const w = canvas.clientWidth; const h = canvas.clientHeight;
+      renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+    }
+    window.__gallery = { turntables, render: () => renderer.render(scene, camera) };
+    function tick() {
+      resize();
+      if (spin) turntables.forEach((g) => { g.rotation.y += 0.006; });
+      controls.update(); renderer.render(scene, camera);
+      requestAnimationFrame(tick);
+    }
+    tick();
+  </script>
+</body>
+</html>

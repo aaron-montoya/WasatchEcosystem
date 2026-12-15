@@ -34,3 +34,7 @@ Game data (species, counts, goals) lives in `js/data.js`, so balance changes are
 - `js/main.js` — three.js scene and hotseat UI
 - `vendor/` — three.js r170 (MIT, see `vendor/THREE_LICENSE`)
 - `tests/rules.test.js` — run with `npm test` (Node 18+)
+
+## Block gallery
+
+See every block up close, with its engraved art on all four sides: https://aaron-montoya.github.io/WasatchEcosystem/blocks.html

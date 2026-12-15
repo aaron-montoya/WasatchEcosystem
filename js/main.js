@@ -5,6 +5,7 @@ import {
   footprint, scoreBoard, ranking, passDirection,
 } from './game.js';
 import { cpuChoosePick, cpuChoosePlacement } from './ai.js';
+import { blockMaterials } from './blockArt.js';
 import {
   GRID, ROUNDS, PICKS_PER_ROUND, TIERS, SPECIES, SPECIES_BY_ID, GOALS_BY_ID, FORAGE_SAGEBRUSH,
 } from './data.js';
@@ -154,18 +155,27 @@ function buildBoards() {
   updateActiveHighlight();
 }
 
+const geoCache = new Map();
+function pieceGeometry(sp) {
+  if (!geoCache.has(sp.id)) {
+    const geo = new THREE.BoxGeometry(sp.l - 0.06, sp.h - 0.02, sp.w - 0.06);
+    geoCache.set(sp.id, { geo, edges: new THREE.EdgesGeometry(geo) });
+  }
+  return geoCache.get(sp.id);
+}
+
 function pieceMesh(spId, x, z, rot, base, forage) {
   const sp = SPECIES_BY_ID[spId];
   const { lx, lz } = footprint(sp, x, z, rot);
-  const geo = new THREE.BoxGeometry(lx - 0.06, sp.h - 0.02, lz - 0.06);
-  const mat = new THREE.MeshStandardMaterial({ color: sp.color, roughness: 0.75 });
-  const m = new THREE.Mesh(geo, mat);
+  const { geo, edges: edgeGeo } = pieceGeometry(sp);
+  // Built with its length along local x; a quarter turn puts the length along z.
+  const m = new THREE.Mesh(geo, blockMaterials(sp));
+  m.rotation.y = rot ? -Math.PI / 2 : 0;
   m.position.set(x + lx / 2, base + sp.h / 2 + 0.01, z + lz / 2);
   m.castShadow = true;
   m.receiveShadow = true;
   const edgeColor = spId === 'black_bear' ? '#777777' : '#1f2620';
-  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: edgeColor, transparent: true, opacity: 0.45 }));
-  m.add(edges);
+  m.add(new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({ color: edgeColor, transparent: true, opacity: 0.3 })));
   m.userData = { spId, forage };
   return m;
 }
